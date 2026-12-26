@@ -48,12 +48,18 @@ router.get('/stats', async (req, res) => {
 // ── GET: wall ki stories (public) ─────────────────────────────
 router.get('/', async (req, res) => {
   try {
+    // CHANGE: pagination (?page=1&limit=10)
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const total = await Activity.countDocuments({ isApproved: true });
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(totalPages, Math.max(1, parseInt(req.query.page, 10) || 1));
     const activities = await Activity.find({ isApproved: true })
-      .sort({ createdAt: -1 })
-      .limit(20)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
       .lean();
     res.set('Cache-Control', 'no-store');
-    res.json({ success: true, activities });
+    res.json({ success: true, activities, page, totalPages, total });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
