@@ -10,10 +10,40 @@ const express  = require('express');
 const mongoose = require('mongoose');
 const router   = express.Router();
 const Activity = require('../models/Activity');
+// CHANGE: home page ke asli numbers ke liye
+const User       = require('../models/User');
+const Rescue     = require('../models/Rescue');
+const FeedingLog = require('../models/FeedingLog');
 const { protect } = require('../middleware/auth');
 const activeUser  = require('../middleware/activeUser');
 
 const TYPES = ['feeding', 'rescue', 'medical', 'adoption', 'shelter'];
+
+// CHANGE: home page stats (public, sirf ginti, koi personal data nahi)
+router.get('/stats', async (req, res) => {
+  try {
+    const active = { isActive: true };
+    const [fed, resolved, volunteers, ngos, posts, userCities, postPlaces] = await Promise.all([
+      FeedingLog.aggregate([{ $group: { _id: null, total: { $sum: '$animalCount' } } }]),
+      Rescue.countDocuments({ status: 'resolved' }),
+      User.countDocuments({ ...active, role: 'Volunteer' }),
+      User.countDocuments({ ...active, role: 'NGO' }),
+      Activity.countDocuments({ isApproved: true }),
+      User.distinct('city', active),
+      Activity.distinct('location', { isApproved: true }),
+    ]);
+    // "Indore, MP" aur "Indore, Madhya Pradesh" ek hi city hai
+    const cities = new Set([...userCities, ...postPlaces]
+      .map(c => String(c || '').split(',')[0].trim().toLowerCase())
+      .filter(c => /\p{L}/u.test(c)));
+    res.json({ success: true, stats: {
+      animals: ((fed[0] && fed[0].total) || 0) + resolved,
+      volunteers, ngos, posts, cities: cities.size,
+    } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Stats load nahi hue.' });
+  }
+});
 
 // ── GET: wall ki stories (public) ─────────────────────────────
 router.get('/', async (req, res) => {
