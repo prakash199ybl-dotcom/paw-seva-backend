@@ -7,6 +7,7 @@ const { protect } = require('../middleware/auth');
 router.post('/signup',        signup);
 router.post('/login',         login);
 router.post('/send-otp',      sendOTP);
+router.post('/signup-otp',    require('../controllers/authController').sendSignupOTP); // CHANGE
 router.post('/login-phone',   loginWithPhone);
 router.post('/google',        googleLogin);       // v5.2
 router.get('/public-config',  publicConfig);      // v5.2

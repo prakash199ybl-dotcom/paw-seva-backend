@@ -28,6 +28,8 @@ const rescueSchema = new mongoose.Schema(
       enum: ['pending', 'active', 'resolved', 'dismissed'],
       default: 'pending',
     },
+    image: { type: String, default: '' }, // CHANGE: photo (Cloudinary link)
+
     // Who reported this rescue
     reportedBy: {
       type: mongoose.Schema.Types.ObjectId,

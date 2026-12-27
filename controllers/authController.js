@@ -39,6 +39,33 @@ const lastSent   = new Map();          // phone -> last OTP bhejne ka time
 
 const ADMIN_OTP_MSG = 'Admin OTP login tabhi chalta hai jab real SMS/WhatsApp lagi ho. Abhi email aur password se login karein.';
 
+// CHANGE: signup OTP server par (10 minute, 5 koshish, ek baar)
+const signupCodes = new Map(); // phone -> { hash, expires, tries, sent }
+
+const sendSignupOTP = async (req, res) => {
+  try {
+    const phone = String((req.body && req.body.phone) || '').trim();
+    if (!/^\d{10}$/.test(phone)) return res.status(400).json({ success: false, message: 'Valid 10-digit mobile number daalein.' });
+    if (await User.findOne({ phone })) return res.status(400).json({ success: false, message: 'Mobile number already registered. Login karein.' });
+    const old = signupCodes.get(phone);
+    if (old && Date.now() - old.sent < RESEND_GAP_MS) return res.status(429).json({ success: false, message: 'Thodi der baad dubara OTP mangwayein.' });
+    for (const [k, v] of signupCodes) if (v.expires < Date.now()) signupCodes.delete(k);
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const extra = await deliverOtp(phone, otp, 'sms');
+    signupCodes.set(phone, { hash: await bcrypt.hash(otp, 10), expires: Date.now() + OTP_TTL_MS, tries: 0, sent: Date.now() });
+    res.json({ success: true, message: 'OTP bhej diya gaya.', ...extra });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'OTP bhejne mein error aaya.' });
+  }
+};
+
+async function checkSignupOTP(phone, otp) {
+  const code = signupCodes.get(phone);
+  if (!code || code.expires < Date.now()) return 'OTP expire ho gaya. Naya OTP mangwayein.';
+  if (++code.tries > MAX_ATTEMPTS) { signupCodes.delete(phone); return 'Bahut zyada galat try. Naya OTP mangwayein.'; }
+  return (await bcrypt.compare(String(otp || ''), code.hash)) ? null : 'OTP galat hai.';
+}
+
 // ── Signup (email + optional phone) ────────────────────────────
 const signup = async (req, res) => {
   try {
@@ -55,6 +82,11 @@ const signup = async (req, res) => {
       if (exists) return res.status(400).json({ success: false, message: 'Mobile number already registered.' });
     }
 
+    // CHANGE: mobile OTP ke bina account nahi banega
+    if (!/^\d{10}$/.test(String(phone || ''))) return res.status(400).json({ success: false, message: 'Valid mobile number zaroori hai.' });
+    const otpError = await checkSignupOTP(String(phone), req.body.otp);
+    if (otpError) return res.status(400).json({ success: false, message: otpError });
+
     const userData = { name, role: role || 'Donor', authProvider: 'local' };
     if (email)    userData.email    = email;
     if (password) userData.password = password;
@@ -62,6 +94,7 @@ const signup = async (req, res) => {
     if (city)     userData.city     = city;
 
     const user = await User.create(userData);
+    signupCodes.delete(String(phone)); // CHANGE
     sendTokenResponse(user, 201, res);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -183,4 +216,4 @@ const updateProfile = async (req, res) => {
   }
 };
 
-module.exports = { signup, login, sendOTP, loginWithPhone, getMe, updateProfile };
+module.exports = { sendSignupOTP, signup, login, sendOTP, loginWithPhone, getMe, updateProfile };

@@ -21,6 +21,12 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // ── Routes ────────────────────────────────────────────────────
 const { track, authGate } = require('./middleware/track'); // CHANGE
 app.use(track);                  // CHANGE: activity log
+// CHANGE: security (Render ek proxy ke peeche hai, isliye trust proxy)
+const security = require('./middleware/security');
+app.set('trust proxy', 1);
+app.use(security.headers);
+app.use('/api', security.general);
+app.use('/api/auth', security.auth);
 app.use('/api/auth', authGate);  // CHANGE: admin ke login toggles
 
 app.use('/api/auth',       require('./routes/auth'));

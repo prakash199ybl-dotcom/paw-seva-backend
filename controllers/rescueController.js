@@ -54,12 +54,16 @@ const getRescueById = async (req, res) => {
 const createRescue = async (req, res) => {
   try {
     const { description, location, animalType, severity } = req.body;
+    // CHANGE: sirf apne Cloudinary account ka photo link
+    const base = `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/`;
+    const image = String(req.body.image || '').startsWith(base) ? String(req.body.image) : '';
 
     const rescue = await Rescue.create({
       description,
       location,
       animalType,
       severity,
+      image,
       reportedBy: req.user.id,
     });
 
