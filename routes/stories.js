@@ -30,6 +30,7 @@ const publicStory = (s) => ({
   mediaUrl: s.mediaUrl, mediaType: s.mediaType, duration: s.duration,
   caption: s.caption, location: s.location, pinned: !!s.pinned,
   status: s.status, createdAt: s.createdAt,
+  likes: s.likes || 0, likedBy: s.likedBy || [], // CHANGE
 });
 
 // ── 1) Upload signature (login zaroori) ───────────────────────
@@ -131,6 +132,8 @@ router.patch('/:id/approve', protect, adminOnly, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
     const story = await Story.findByIdAndUpdate(req.params.id, { status: 'approved' }, { new: true });
     if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    // CHANGE: usi photo ki wall post bhi approve
+    await Activity.updateMany({ image: story.mediaUrl }, { isApproved: true });
     res.json({ success: true, story: publicStory(story) });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -159,12 +162,14 @@ router.delete('/:id', protect, activeUser, async (req, res) => {
     if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
 
     const isAdmin = req.dbUser.role === 'admin';
-    const isOwner = String(story.userId) === String(req.dbUser._id);
-    if (!isAdmin && !isOwner) {
-      return res.status(403).json({ success: false, message: 'Aap sirf apni story delete kar sakte hain.' });
-    }
+    if (!isAdmin) return res.status(403).json({ success: false, message: 'Sirf admin delete kar sakta hai.' });
+    if (story.status === 'pending') res.locals.rejectedUser = String(story.userId);
 
     await story.deleteOne();
+    // CHANGE: admin reject kare to pending wall post bhi hatao
+    if (isAdmin && story.status === 'pending') {
+      await Activity.deleteMany({ image: story.mediaUrl, isApproved: false });
+    }
 
     // Cloudinary se file tabhi hatao jab wall ki koi post use na kar rahi ho
     try {
@@ -179,6 +184,29 @@ router.delete('/:id', protect, activeUser, async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
+});
+
+// CHANGE: story like/share (sirf login)
+router.post('/:id/like', protect, activeUser, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
+    const uid = String(req.dbUser._id), base = { _id: req.params.id, status: 'approved' };
+    let doc = await Story.findOneAndUpdate({ ...base, likedBy: { $ne: uid } }, { $push: { likedBy: uid }, $inc: { likes: 1 } }, { new: true });
+    const liked = !!doc;
+    if (!doc) doc = await Story.findOneAndUpdate({ ...base, likedBy: uid }, { $pull: { likedBy: uid }, $inc: { likes: -1 } }, { new: true });
+    if (!doc) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    res.json({ success: true, likes: Math.max(0, doc.likes), liked });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+});
+
+router.post('/:id/share', protect, activeUser, (req, res) => res.json({ success: true }));
+
+router.get('/item/:id', async (req, res) => {
+  try {
+    const story = mongoose.isValidObjectId(req.params.id) && await Story.findOne({ _id: req.params.id, status: 'approved' });
+    if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    res.json({ success: true, story: publicStory(story) });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
 module.exports = router;

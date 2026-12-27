@@ -10,6 +10,8 @@ const express  = require('express');
 const mongoose = require('mongoose');
 const router   = express.Router();
 const Activity = require('../models/Activity');
+const Story    = require('../models/Story'); // CHANGE
+const { adminOnly } = require('../middleware/adminOnly'); // CHANGE
 // CHANGE: home page ke asli numbers ke liye
 const User       = require('../models/User');
 const Rescue     = require('../models/Rescue');
@@ -65,6 +67,31 @@ router.get('/', async (req, res) => {
   }
 });
 
+// CHANGE: admin list ?status=pending | approved
+router.get('/manage', protect, adminOnly, async (req, res) => {
+  try {
+    const activities = await Activity.find({ isApproved: req.query.status === 'approved' })
+      .sort({ createdAt: -1 }).limit(50).lean();
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, activities });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// CHANGE: admin approve (usi photo ki pending story bhi approve)
+router.patch('/:id/approve', protect, adminOnly, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
+    const activity = await Activity.findByIdAndUpdate(req.params.id, { isApproved: true }, { new: true });
+    if (!activity) return res.status(404).json({ success: false, message: 'Post nahi mili.' });
+    if (activity.image) await Story.updateMany({ mediaUrl: activity.image, status: 'pending' }, { status: 'approved' });
+    res.json({ success: true, activity });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // ── POST: nayi wall post (login zaroori) ──────────────────────
 router.post('/', protect, activeUser, async (req, res) => {
   try {
@@ -84,6 +111,8 @@ router.post('/', protect, activeUser, async (req, res) => {
       image:     image || null,
       mediaType: image && mediaType === 'video' ? 'video' : 'image',
       userId:    String(req.dbUser._id),
+      // CHANGE: admin approval ke baad hi wall par dikhegi
+      isApproved: req.dbUser.role === 'admin' || process.env.STORY_AUTO_APPROVE === 'true',
     });
     res.status(201).json({ success: true, activity });
   } catch (err) {
@@ -91,34 +120,31 @@ router.post('/', protect, activeUser, async (req, res) => {
   }
 });
 
-// ── POST like/unlike (public, device/user id se) ──────────────
-router.post('/:id/like', async (req, res) => {
+// CHANGE: like aur share sirf login ke baad (ek account, ek like)
+router.post('/:id/like', protect, activeUser, async (req, res) => {
   try {
-    const { userId } = req.body;
-    if (!userId) return res.status(400).json({ success: false, message: 'userId required.' });
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ success: false, message: 'Invalid id.' });
-    }
-    const activity = await Activity.findById(req.params.id);
-    if (!activity) return res.status(404).json({ success: false, message: 'Not found.' });
-
-    const uid = String(userId);
-    const already = activity.likedBy.includes(uid);
-    if (already) {
-      activity.likes   = Math.max(0, (activity.likes || 0) - 1);
-      activity.likedBy = activity.likedBy.filter(x => String(x) !== uid);
-    } else {
-      activity.likes = (activity.likes || 0) + 1;
-      activity.likedBy.push(uid);
-    }
-    await activity.save();
-    res.json({ success: true, likes: activity.likes, liked: !already });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
+    const uid = String(req.dbUser._id), base = { _id: req.params.id, isApproved: true };
+    let doc = await Activity.findOneAndUpdate({ ...base, likedBy: { $ne: uid } }, { $push: { likedBy: uid }, $inc: { likes: 1 } }, { new: true });
+    const liked = !!doc;
+    if (!doc) doc = await Activity.findOneAndUpdate({ ...base, likedBy: uid }, { $pull: { likedBy: uid }, $inc: { likes: -1 } }, { new: true });
+    if (!doc) return res.status(404).json({ success: false, message: 'Post nahi mili.' });
+    res.json({ success: true, likes: Math.max(0, doc.likes), liked });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-// ── DELETE: sirf owner ya admin ───────────────────────────────
+router.post('/:id/share', protect, activeUser, (req, res) => res.json({ success: true }));
+
+// CHANGE: share link ke liye ek post
+router.get('/item/:id', async (req, res) => {
+  try {
+    const activity = mongoose.isValidObjectId(req.params.id) && await Activity.findOne({ _id: req.params.id, isApproved: true }).lean();
+    if (!activity) return res.status(404).json({ success: false, message: 'Post nahi mili.' });
+    res.json({ success: true, activity });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+});
+
+// ── DELETE: CHANGE: sirf admin ───────────────────────────────
 router.delete('/:id', protect, activeUser, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -128,11 +154,13 @@ router.delete('/:id', protect, activeUser, async (req, res) => {
     if (!activity) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
 
     const isAdmin = req.dbUser.role === 'admin';
-    const isOwner = activity.userId && String(activity.userId) === String(req.dbUser._id);
-    if (!isAdmin && !isOwner) {
-      return res.status(403).json({ success: false, message: 'Aap sirf apni story delete kar sakte hain.' });
-    }
+    if (!isAdmin) return res.status(403).json({ success: false, message: 'Sirf admin delete kar sakta hai.' });
+    if (activity.isApproved === false) res.locals.rejectedUser = activity.userId;
     await activity.deleteOne();
+    // CHANGE: admin reject kare to usi photo ki pending story bhi hatao
+    if (isAdmin && activity.isApproved === false && activity.image) {
+      await Story.deleteMany({ mediaUrl: activity.image, status: 'pending' });
+    }
     res.json({ success: true, message: 'Story deleted.' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

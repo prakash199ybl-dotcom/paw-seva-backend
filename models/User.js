@@ -9,6 +9,7 @@ const userSchema = new mongoose.Schema({
   role:          { type: String, enum: ['Donor','Volunteer','Feeder','NGO','admin'], default: 'Donor' },
   city:          { type: String, default: '' },
   isActive:      { type: Boolean, default: true },
+  notifications: { type: Boolean, default: true }, // CHANGE
   totalDonated:  { type: Number, default: 0 },
   rescuesDone:   { type: Number, default: 0 },
   feedingsDone:  { type: Number, default: 0 },

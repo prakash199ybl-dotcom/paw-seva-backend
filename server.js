@@ -19,6 +19,10 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // ── Routes ────────────────────────────────────────────────────
+const { track, authGate } = require('./middleware/track'); // CHANGE
+app.use(track);                  // CHANGE: activity log
+app.use('/api/auth', authGate);  // CHANGE: admin ke login toggles
+
 app.use('/api/auth',       require('./routes/auth'));
 app.use('/api/users',      require('./routes/users'));
 app.use('/api/rescues',    require('./routes/rescues'));
@@ -26,6 +30,10 @@ app.use('/api/donations',  require('./routes/donations'));
 app.use('/api/feeding',    require('./routes/feeding'));
 app.use('/api/activities', require('./routes/activities'));
 app.use('/api/stories', require('./routes/stories'));   // v5: stories banner
+app.use('/api/campaigns', require('./routes/campaigns')); // CHANGE
+app.use('/api/admin',     require('./routes/admin'));     // CHANGE
+app.use('/api/settings',      require('./routes/settings'));      // CHANGE
+app.use('/api/notifications', require('./routes/notifications')); // CHANGE
 
 
 // ── Health check ──────────────────────────────────────────────
@@ -61,7 +69,7 @@ app.listen(PORT, async () => {
       await User.create({
         name:     process.env.ADMIN_NAME     || 'Prakash',
         email:    process.env.ADMIN_EMAIL    || 'admin@pawseva.com',
-        password: process.env.ADMIN_PASSWORD || 'admin123',
+        password: process.env.ADMIN_PASSWORD || require('crypto').randomBytes(24).toString('hex'), // CHANGE: koi default password nahi
         role:     'admin',
       });
       console.log('✅ Default admin created.');
@@ -98,7 +106,7 @@ app.listen(PORT, async () => {
 //       await User.create({
 //         name:     process.env.ADMIN_NAME     || 'Prakash',
 //         email:    process.env.ADMIN_EMAIL    || 'admin@pawseva.com',
-//         password: process.env.ADMIN_PASSWORD || 'admin123',
+//         password: process.env.ADMIN_PASSWORD || require('crypto').randomBytes(24).toString('hex'), // CHANGE: koi default password nahi
 //         role:     'admin',
 //       });
 //       console.log('✅ Default admin account created.');
@@ -176,27 +184,3 @@ app.listen(PORT, async () => {
 //   console.log(`📦 Environment : ${process.env.NODE_ENV || 'development'}`);
 //   await seedAdmin();
 // });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

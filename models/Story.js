@@ -6,6 +6,8 @@
 const mongoose = require('mongoose');
 
 const storySchema = new mongoose.Schema({
+  likes:   { type: Number, default: 0 },   // CHANGE
+  likedBy: [{ type: String }],             // CHANGE
   userId:    { type: String, required: true },
   userName:  { type: String, required: true, trim: true },
   mediaUrl:  { type: String, required: true },
