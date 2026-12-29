@@ -132,6 +132,7 @@ router.patch('/:id/approve', protect, adminOnly, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
     const story = await Story.findByIdAndUpdate(req.params.id, { status: 'approved' }, { new: true });
     if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    await require('../utils/points').award(story.userId, 'post', story.mediaUrl); // CHANGE
     // CHANGE: usi photo ki wall post bhi approve
     await Activity.updateMany({ image: story.mediaUrl }, { isApproved: true });
     res.json({ success: true, story: publicStory(story) });

@@ -47,6 +47,27 @@ router.get('/stats', async (req, res) => {
   }
 });
 
+// CHANGE: home ke number par click karne ki detail
+router.get('/stats/:key', async (req, res) => {
+  try {
+    const cityOf = { $trim: { input: { $arrayElemAt: [{ $split: [{ $ifNull: ['$city', ''] }, ','] }, 0] } } };
+    const byCity = async (match) => (await User.aggregate([{ $match: match }, { $group: { _id: cityOf, n: { $sum: 1 } } }, { $sort: { n: -1 } }]))
+      .map(x => `${x._id || 'City nahi di'}: ${x.n}`);
+    let lines;
+    if (req.params.key === 'animals') {
+      const [logs, resolved] = await Promise.all([FeedingLog.find().sort({ createdAt: -1 }).limit(15).lean(), Rescue.countDocuments({ status: 'resolved' })]);
+      lines = [`Rescue se madad: ${resolved}`, ...logs.map(l => `${new Date(l.createdAt).toLocaleDateString('en-IN')}: ${l.animalCount} ${l.animalType} ko khana`)];
+    } else if (req.params.key === 'volunteers') lines = await byCity({ isActive: true, role: 'Volunteer' });
+    else if (req.params.key === 'ngos') lines = (await User.find({ isActive: true, role: 'NGO' }).select('name city').lean()).map(n => `${n.name}${n.city ? ' · ' + n.city : ''}`);
+    else if (req.params.key === 'posts') lines = (await Activity.find({ isApproved: true }).sort({ createdAt: -1 }).limit(10).lean()).map(p => p.caption);
+    else if (req.params.key === 'cities') {
+      const all = [...await User.distinct('city', { isActive: true }), ...await Activity.distinct('location', { isApproved: true })];
+      lines = [...new Map(all.map(c => String(c || '').split(',')[0].trim()).filter(c => /\p{L}/u.test(c)).map(c => [c.toLowerCase(), c])).values()].sort();
+    } else return res.status(404).json({ success: false, message: 'Nahi mila.' });
+    res.json({ success: true, lines });
+  } catch (err) { res.status(500).json({ success: false, message: err.message }); }
+});
+
 // ── GET: wall ki stories (public) ─────────────────────────────
 router.get('/', async (req, res) => {
   try {
@@ -85,6 +106,7 @@ router.patch('/:id/approve', protect, adminOnly, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
     const activity = await Activity.findByIdAndUpdate(req.params.id, { isApproved: true }, { new: true });
     if (!activity) return res.status(404).json({ success: false, message: 'Post nahi mili.' });
+    await require('../utils/points').award(activity.userId, 'post', activity.image || activity._id); // CHANGE
     if (activity.image) await Story.updateMany({ mediaUrl: activity.image, status: 'pending' }, { status: 'approved' });
     res.json({ success: true, activity });
   } catch (err) {

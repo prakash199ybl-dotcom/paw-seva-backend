@@ -10,6 +10,12 @@ const userSchema = new mongoose.Schema({
   city:          { type: String, default: '' },
   isActive:      { type: Boolean, default: true },
   notifications: { type: Boolean, default: true }, // CHANGE
+  // CHANGE: help room aur profile
+  verifyStatus: { type: String, enum: ['none', 'pending', 'approved', 'rejected', 'removed'], default: 'none' },
+  pwsId:        { type: String, default: undefined },
+  cityRoom:     { type: String, default: '' },
+  blocked:      [String],
+  photo:        { type: String, default: '' },
   totalDonated:  { type: Number, default: 0 },
   rescuesDone:   { type: Number, default: 0 },
   feedingsDone:  { type: Number, default: 0 },

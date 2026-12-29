@@ -40,6 +40,9 @@ app.use('/api/campaigns', require('./routes/campaigns')); // CHANGE
 app.use('/api/admin',     require('./routes/admin'));     // CHANGE
 app.use('/api/settings',      require('./routes/settings'));      // CHANGE
 app.use('/api/notifications', require('./routes/notifications')); // CHANGE
+app.use('/api/community', require('./routes/community')); // CHANGE
+app.use('/api/animals',   require('./routes/animals'));   // CHANGE
+app.use('/api/me',        require('./routes/me'));        // CHANGE
 
 
 // ── Health check ──────────────────────────────────────────────
@@ -64,7 +67,7 @@ app.use((err, req, res, next) => {
 
 // ── Start ─────────────────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, async () => {
+const server = app.listen(PORT, async () => {
   console.log(`\n🚀 Paw Seva backend running on http://localhost:${PORT}`);
   console.log(`📦 Environment: ${process.env.NODE_ENV || 'development'}`);
   // Seed admin
@@ -82,6 +85,7 @@ app.listen(PORT, async () => {
     }
   } catch (err) { console.error('Admin seed error:', err.message); }
 });
+require('./utils/live').attach(server); // CHANGE: WebSocket
 
 
 // //   PAW SEVA — Backend Server

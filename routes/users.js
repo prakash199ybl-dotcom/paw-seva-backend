@@ -47,6 +47,7 @@ router.patch('/:id/toggle', async (req, res) => {
     if (user.role === 'admin') return res.status(400).json({ success: false, message: 'Cannot disable admin.' });
     user.isActive = !user.isActive;
     await user.save();
+    if (!user.isActive) require('../utils/live').kick(user._id); // CHANGE
     res.json({ success: true, isActive: user.isActive, message: user.isActive ? 'User enabled.' : 'User disabled.' });
   } catch (e) { res.status(500).json({ success: false, message: e.message }); }
 });
@@ -57,6 +58,7 @@ router.delete('/:id', async (req, res) => {
     const user = await User.findById(req.params.id);
     if (user?.role === 'admin') return res.status(400).json({ success: false, message: 'Cannot delete admin.' });
     await User.findByIdAndDelete(req.params.id);
+    require('../utils/live').kick(req.params.id); // CHANGE
     res.json({ success: true, message: 'User deleted.' });
   } catch (e) { res.status(500).json({ success: false, message: e.message }); }
 });

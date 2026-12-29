@@ -41,7 +41,12 @@ const createFeedingLog = async (req, res) => {
       });
     }
 
+    // CHANGE: photo aur location (optional)
+    const num = (v, max) => (v !== '' && v != null && Math.abs(Number(v)) <= max ? Number(v) : null);
     const log = await FeedingLog.create({
+      image: require('../utils/media')(req.body.image),
+      lat: num(req.body.lat, 90),
+      lng: num(req.body.lng, 180),
       feeder: req.user.id,
       location,
       animalCount,
@@ -54,6 +59,8 @@ const createFeedingLog = async (req, res) => {
     await User.findByIdAndUpdate(req.user.id, {
       $inc: { feedingsDone: 1 },
     });
+
+    await require('../utils/points').award(req.user.id, 'feed', log._id); // CHANGE
 
     const populated = await log.populate('feeder', 'name email');
     res.status(201).json({ success: true, log: populated });

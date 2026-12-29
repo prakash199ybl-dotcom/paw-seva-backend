@@ -27,6 +27,9 @@ const feedingLogSchema = new mongoose.Schema(
       trim: true,
       default: 'Dry food',
     },
+    image: { type: String, default: '' },  // CHANGE
+    lat:   { type: Number, default: null },
+    lng:   { type: Number, default: null },
     note: {
       type: String,
       trim: true,
