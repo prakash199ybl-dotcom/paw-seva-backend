@@ -37,7 +37,7 @@ const RESEND_GAP_MS = 30 * 1000;       // 30 sec se pehle dubara OTP nahi
 const wrongTries = new Map();          // phone -> galat try count (server restart par reset)
 const lastSent   = new Map();          // phone -> last OTP bhejne ka time
 
-const ADMIN_OTP_MSG = 'Admin OTP login tabhi chalta hai jab real SMS/WhatsApp lagi ho. Abhi email aur password se login karein.';
+const ADMIN_OTP_MSG = 'Admin OTP login works only with real SMS or WhatsApp. Please use email and password.';
 
 // CHANGE: signup OTP server par (10 minute, 5 koshish, ek baar)
 const signupCodes = new Map(); // phone -> { hash, expires, tries, sent }
@@ -45,25 +45,25 @@ const signupCodes = new Map(); // phone -> { hash, expires, tries, sent }
 const sendSignupOTP = async (req, res) => {
   try {
     const phone = String((req.body && req.body.phone) || '').trim();
-    if (!/^\d{10}$/.test(phone)) return res.status(400).json({ success: false, message: 'Valid 10-digit mobile number daalein.' });
-    if (await User.findOne({ phone })) return res.status(400).json({ success: false, message: 'Mobile number already registered. Login karein.' });
+    if (!/^\d{10}$/.test(phone)) return res.status(400).json({ success: false, message: 'Enter a valid 10-digit mobile number.' });
+    if (await User.findOne({ phone })) return res.status(400).json({ success: false, message: 'This mobile number is already registered. Please log in with it.' });
     const old = signupCodes.get(phone);
-    if (old && Date.now() - old.sent < RESEND_GAP_MS) return res.status(429).json({ success: false, message: 'Thodi der baad dubara OTP mangwayein.' });
+    if (old && Date.now() - old.sent < RESEND_GAP_MS) return res.status(429).json({ success: false, message: 'Please wait a moment before asking for another OTP.' });
     for (const [k, v] of signupCodes) if (v.expires < Date.now()) signupCodes.delete(k);
     const otp = String(crypto.randomInt(100000, 1000000));
     const extra = await deliverOtp(phone, otp, 'sms');
     signupCodes.set(phone, { hash: await bcrypt.hash(otp, 10), expires: Date.now() + OTP_TTL_MS, tries: 0, sent: Date.now() });
-    res.json({ success: true, message: 'OTP bhej diya gaya.', ...extra });
+    res.json({ success: true, message: 'OTP sent.', ...extra });
   } catch (err) {
-    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'OTP bhejne mein error aaya.' });
+    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'There was a problem sending the OTP.' });
   }
 };
 
 async function checkSignupOTP(phone, otp) {
   const code = signupCodes.get(phone);
-  if (!code || code.expires < Date.now()) return 'OTP expire ho gaya. Naya OTP mangwayein.';
-  if (++code.tries > MAX_ATTEMPTS) { signupCodes.delete(phone); return 'Bahut zyada galat try. Naya OTP mangwayein.'; }
-  return (await bcrypt.compare(String(otp || ''), code.hash)) ? null : 'OTP galat hai.';
+  if (!code || code.expires < Date.now()) return 'The OTP has expired. Ask for a new one.';
+  if (++code.tries > MAX_ATTEMPTS) { signupCodes.delete(phone); return 'Too many wrong tries. Ask for a new OTP.'; }
+  return (await bcrypt.compare(String(otp || ''), code.hash)) ? null : 'The OTP is wrong.';
 }
 
 // ── Signup (email + optional phone) ────────────────────────────
@@ -83,7 +83,7 @@ const signup = async (req, res) => {
     }
 
     // CHANGE: mobile OTP ke bina account nahi banega
-    if (!/^\d{10}$/.test(String(phone || ''))) return res.status(400).json({ success: false, message: 'Valid mobile number zaroori hai.' });
+    if (!/^\d{10}$/.test(String(phone || ''))) return res.status(400).json({ success: false, message: 'A valid mobile number is required.' });
     const otpError = await checkSignupOTP(String(phone), req.body.otp);
     if (otpError) return res.status(400).json({ success: false, message: otpError });
 
@@ -109,7 +109,7 @@ const login = async (req, res) => {
     const user = await User.findOne({ email }).select('+password');
     if (!user || !await user.matchPassword(password))
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
-    if (user.isActive === false) return res.status(403).json({ success: false, message: 'Aapka account disable hai.' });
+    if (user.isActive === false) return res.status(403).json({ success: false, message: 'Your account is disabled.' });
     sendTokenResponse(user, 200, res);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -122,19 +122,19 @@ const sendOTP = async (req, res) => {
     const phone   = String((req.body && req.body.phone) || '').trim();
     const channel = req.body && req.body.channel === 'whatsapp' ? 'whatsapp' : 'sms';
     if (!/^\d{10}$/.test(phone)) {
-      return res.status(400).json({ success: false, message: 'Valid 10-digit mobile number daalein.' });
+      return res.status(400).json({ success: false, message: 'Enter a valid 10-digit mobile number.' });
     }
 
     const user = await User.findOne({ phone });
-    if (!user) return res.status(404).json({ success: false, message: 'Is number se account nahi mila. Pehle Sign Up karein.' });
-    if (user.isActive === false) return res.status(403).json({ success: false, message: 'Aapka account disable hai.' });
+    if (!user) return res.status(404).json({ success: false, message: 'No account found for this number. Please sign up first.' });
+    if (user.isActive === false) return res.status(403).json({ success: false, message: 'Your account is disabled.' });
     // Admin ko OTP tabhi, jab OTP private raaste (SMS/WhatsApp) se jaye — screen par nahi
     if (user.role === 'admin' && pickMode(channel) === 'screen') {
       return res.status(403).json({ success: false, message: ADMIN_OTP_MSG });
     }
 
     if (Date.now() - (lastSent.get(phone) || 0) < RESEND_GAP_MS) {
-      return res.status(429).json({ success: false, message: 'Thodi der baad dubara OTP mangwayein.' });
+      return res.status(429).json({ success: false, message: 'Please wait a moment before asking for another OTP.' });
     }
 
     const otp   = String(crypto.randomInt(100000, 1000000));
@@ -146,9 +146,9 @@ const sendOTP = async (req, res) => {
     lastSent.set(phone, Date.now());
     wrongTries.delete(phone);
 
-    res.json({ success: true, message: 'OTP bhej diya gaya.', channel, ...extra });
+    res.json({ success: true, message: 'OTP sent.', channel, ...extra });
   } catch (err) {
-    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'OTP bhejne mein error aaya.' });
+    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : 'There was a problem sending the OTP.' });
   }
 };
 
@@ -158,12 +158,12 @@ const loginWithPhone = async (req, res) => {
     const phone = String((req.body && req.body.phone) || '').trim();
     const otp   = String((req.body && req.body.otp)   || '').trim();
     if (!/^\d{10}$/.test(phone) || !/^\d{6}$/.test(otp)) {
-      return res.status(400).json({ success: false, message: 'Phone aur 6-digit OTP zaroori hai.' });
+      return res.status(400).json({ success: false, message: 'Phone number and 6-digit OTP are required.' });
     }
 
     const user = await User.findOne({ phone }).select('+otp +otpExpiry');
-    if (!user) return res.status(404).json({ success: false, message: 'Is number se account nahi mila. Pehle Sign Up karein.' });
-    if (user.isActive === false) return res.status(403).json({ success: false, message: 'Aapka account disable hai.' });
+    if (!user) return res.status(404).json({ success: false, message: 'No account found for this number. Please sign up first.' });
+    if (user.isActive === false) return res.status(403).json({ success: false, message: 'Your account is disabled.' });
     if (user.role === 'admin' && !anyProviderConfigured()) {
       return res.status(403).json({ success: false, message: ADMIN_OTP_MSG });
     }
@@ -177,9 +177,9 @@ const loginWithPhone = async (req, res) => {
       if (n >= MAX_ATTEMPTS) {
         wrongTries.delete(phone);
         await User.findByIdAndUpdate(user._id, { $unset: { otp: 1, otpExpiry: 1 } });
-        return res.status(429).json({ success: false, message: 'Bahut zyada galat try. Naya OTP mangwayein.' });
+        return res.status(429).json({ success: false, message: 'Too many wrong tries. Ask for a new OTP.' });
       }
-      return res.status(401).json({ success: false, message: notExpired ? 'OTP galat hai.' : 'OTP expire ho gaya. Naya OTP mangwayein.' });
+      return res.status(401).json({ success: false, message: notExpired ? 'The OTP is wrong.' : 'The OTP has expired. Ask for a new one.' });
     }
 
     // OTP sirf ek baar chalta hai
@@ -216,4 +216,4 @@ const updateProfile = async (req, res) => {
   }
 };
 
-module.exports = { sendSignupOTP, signup, login, sendOTP, loginWithPhone, getMe, updateProfile };
+module.exports = { checkSignupOTP, clearSignupOTP: (phone) => signupCodes.delete(phone), sendSignupOTP, signup, login, sendOTP, loginWithPhone, getMe, updateProfile };

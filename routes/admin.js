@@ -31,9 +31,9 @@ router.get('/summary', async (req, res) => {
     res.json({ success: true, weekly, volunteers, feedings,
       summary: { users, rescues, openRescues, animals: feed[0]?.animals || 0, donations: money[0]?.total || 0, pendingPosts, pendingStories },
       system: {
-        'Media upload (Cloudinary)': process.env.CLOUDINARY_CLOUD_NAME ? 'Set hai' : 'Set nahi hai',
-        'Bina approval post dikhana': process.env.STORY_AUTO_APPROVE === 'true' ? 'ON' : 'OFF',
-        'OTP screen par (test mode)': process.env.OTP_SHOW_ON_SCREEN === 'true' ? 'ON — launch se pehle band karein' : 'OFF',
+        'Media upload (Cloudinary)': process.env.CLOUDINARY_CLOUD_NAME ? 'Set' : 'Not set',
+        'Show posts without approval': process.env.STORY_AUTO_APPROVE === 'true' ? 'ON' : 'OFF',
+        'OTP on screen (test mode)': process.env.OTP_SHOW_ON_SCREEN === 'true' ? 'ON - turn off before launch' : 'OFF',
       },
     });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
@@ -43,11 +43,11 @@ router.put('/password', async (req, res) => {
   try {
     const { current, next } = req.body;
     if (!current || !next || String(next).length < 10) {
-      return res.status(400).json({ success: false, message: 'Naya password kam se kam 10 characters ka ho.' });
+      return res.status(400).json({ success: false, message: 'The new password must be at least 10 characters.' });
     }
     const user = await User.findById(req.user._id).select('+password');
     // 400 (401 nahi), taaki galat purana password logout na kare
-    if (!(await user.matchPassword(String(current)))) return res.status(400).json({ success: false, message: 'Purana password galat hai.' });
+    if (!(await user.matchPassword(String(current)))) return res.status(400).json({ success: false, message: 'The current password is wrong.' });
     user.password = String(next);
     await user.save();
     res.json({ success: true });
@@ -75,9 +75,9 @@ router.post('/announce', async (req, res) => {
 router.patch('/rescues/:id/assign', async (req, res) => {
   try {
     const helper = await User.findOne({ _id: req.body.userId, isActive: true, role: { $in: ['Volunteer', 'NGO'] } });
-    if (!helper) return res.status(400).json({ success: false, message: 'Volunteer ya NGO chunein.' });
+    if (!helper) return res.status(400).json({ success: false, message: 'Choose a volunteer or an NGO.' });
     const rescue = await Rescue.findByIdAndUpdate(req.params.id, { assignedTo: helper._id, status: 'active' }, { new: true });
-    if (!rescue) return res.status(404).json({ success: false, message: 'Rescue nahi mila.' });
+    if (!rescue) return res.status(404).json({ success: false, message: 'Rescue not found.' });
     res.json({ success: true, rescue });
   } catch (err) { res.status(400).json({ success: false, message: err.message }); }
 });
@@ -87,7 +87,7 @@ router.patch('/ngo', async (req, res) => {
   try {
     const key = String(req.body.contact || '').trim();
     const user = key && await User.findOne({ role: { $ne: 'admin' }, $or: [{ phone: key }, { email: key.toLowerCase() }] });
-    if (!user) return res.status(404).json({ success: false, message: 'Is phone/email ka user nahi mila. Pehle wo signup karein.' });
+    if (!user) return res.status(404).json({ success: false, message: 'No user found with this phone or email. They must sign up first.' });
     user.role = 'NGO';
     await user.save();
     res.json({ success: true, user: { name: user.name } });
@@ -97,7 +97,7 @@ router.patch('/ngo', async (req, res) => {
 router.put('/account', async (req, res) => {
   try {
     const name = String(req.body.name || '').trim().slice(0, 60);
-    if (!name) return res.status(400).json({ success: false, message: 'Naam likhein.' });
+    if (!name) return res.status(400).json({ success: false, message: 'Enter a name.' });
     await User.updateOne({ _id: req.user._id }, { name });
     res.json({ success: true, name });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }

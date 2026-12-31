@@ -23,7 +23,7 @@ router.get('/', async (req, res) => {
       if (notify.weekly) {
         const since = { createdAt: { $gte: new Date(Date.now() - 7 * 864e5) } };
         const [r, p] = await Promise.all([Rescue.countDocuments(since), Activity.countDocuments({ ...since, isApproved: true })]);
-        items.push({ id: 'weekly', at: null, text: `Pichhle 7 din: ${p} posts, ${r} rescue reports` });
+        items.push({ id: 'weekly', at: null, text: `Last 7 days: ${p} posts, ${r} rescue reports` });
       }
     }
     res.set('Cache-Control', 'no-store');

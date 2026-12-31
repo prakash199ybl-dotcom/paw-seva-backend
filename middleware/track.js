@@ -6,33 +6,33 @@ const ID = '[a-f0-9]{24}';
 const idOf = (v) => (v ? String(v._id || v.id || v) : null);
 // [method, path, action, extra(body, req, res)]
 const RULES = [
-  ['POST',   '/auth/signup',              'Naya signup',           () => ({ category: 'signup', admin: true })],
+  ['POST',   '/auth/signup',              'New signup',           () => ({ category: 'signup', admin: true })],
   ['POST',   '/auth/(login|login-phone|google)', 'Login'],
   ['PUT',    '/auth/update',              'Profile update'],
   ['POST',   '/rescues',                  'Rescue report',         () => ({ category: 'rescue', admin: true })],
-  ['PATCH',  `/rescues/${ID}(/accept)?`,  'Rescue update',         (b) => ({ category: 'rescue', to: idOf(b.rescue?.reportedBy), message: `Aapke rescue ka status: ${b.rescue?.status}` })],
+  ['PATCH',  `/rescues/${ID}(/accept)?`,  'Rescue update',         (b) => ({ category: 'rescue', to: idOf(b.rescue?.reportedBy), message: `Status of your rescue: ${b.rescue?.status}` })],
   ['DELETE', `/rescues/${ID}`,            'Rescue delete'],
   ['POST',   '/donations',                'Donation pledge',       () => ({ category: 'donation', admin: true })],
   ['POST',   '/feeding',                  'Feeding log'],
   ['DELETE', `/feeding/${ID}`,            'Feeding log delete'],
   ['POST',   '/activities',               'Wall post',             (b) => ({ category: 'post', admin: !b.activity?.isApproved })],
   ['POST',   '/stories',                  'Story upload',          (b) => ({ category: 'post', admin: b.story?.status === 'pending' })],
-  ['PATCH',  `/(activities|stories)/${ID}/approve`, 'Post approve', (b) => ({ category: 'post', to: idOf((b.activity || b.story)?.userId), message: 'Aapki post approve ho gayi ✅' })],
+  ['PATCH',  `/(activities|stories)/${ID}/approve`, 'Post approve', (b) => ({ category: 'post', to: idOf((b.activity || b.story)?.userId), message: 'Your post was approved ✅' })],
   ['PATCH',  `/stories/${ID}/pin`,        'Story pin/unpin'],
-  ['DELETE', `/(activities|stories)/${ID}`, 'Post delete',         (b, req, res) => ({ category: 'post', to: res.locals.rejectedUser || null, message: res.locals.rejectedUser ? 'Aapki post approve nahi hui.' : '' })],
+  ['DELETE', `/(activities|stories)/${ID}`, 'Post delete',         (b, req, res) => ({ category: 'post', to: res.locals.rejectedUser || null, message: res.locals.rejectedUser ? 'Your post was not approved.' : '' })],
   ['POST',   `/(activities|stories)/${ID}/like`,  'Like/unlike'],
   ['POST',   `/(activities|stories)/${ID}/share`, 'Share'],
   ['PATCH',  `/users/${ID}/toggle`,       'User enable/disable'],
   ['DELETE', `/users/${ID}`,              'User delete'],
-  ['POST',   '/campaigns',                'Naya campaign',         (b) => ({ to: 'all', message: `Naya campaign: ${b.campaign?.name}` })],
+  ['POST',   '/campaigns',                'New campaign',         (b) => ({ to: 'all', message: `New campaign: ${b.campaign?.name}` })],
   ['PATCH',  `/campaigns/${ID}`,          'Campaign update'],
   ['DELETE', `/campaigns/${ID}`,          'Campaign delete'],
   ['POST',   '/admin/announce',           'Announcement',          (b) => (b.announcement ? { to: 'all', message: b.announcement } : {})],
-  ['PATCH',  `/admin/rescues/${ID}/assign`, 'Team dispatch',       (b) => ({ category: 'rescue', to: idOf(b.rescue?.assignedTo), message: `Aapko rescue mila hai: ${b.rescue?.location}` })],
+  ['PATCH',  `/admin/rescues/${ID}/assign`, 'Team dispatch',       (b) => ({ category: 'rescue', to: idOf(b.rescue?.assignedTo), message: `You have been assigned a rescue: ${b.rescue?.location}` })],
   ['PATCH',  '/admin/ngo',                'NGO partner add'],
   ['PUT',    '/admin/(password|account)', 'Admin account update'],
   ['PUT',    '/settings',                 'Settings update'],
-  ['DELETE', '/admin/purge',              'Purane records delete'],
+  ['DELETE', '/admin/purge',              'Old records deleted'],
 ].map(([m, p, action, extra]) => [m, new RegExp(`^/api${p}/?$`), action, extra]);
 
 function track(req, res, next) {
@@ -57,8 +57,8 @@ async function authGate(req, res, next) {
   try {
     const s = await Setting.current();
     const off = (msg) => res.status(403).json({ success: false, message: msg });
-    if (req.path === '/google' && !s.google) return off('Google login abhi band hai.');
-    if (req.path === '/send-otp' && req.body?.channel === 'whatsapp' && !s.whatsappOtp) return off('WhatsApp OTP abhi band hai.');
+    if (req.path === '/google' && !s.google) return off('Google login is turned off.');
+    if (req.path === '/send-otp' && req.body?.channel === 'whatsapp' && !s.whatsappOtp) return off('WhatsApp OTP is turned off.');
     if (req.path === '/public-config') {
       const json = res.json.bind(res);
       res.json = (d) => json({ ...d,

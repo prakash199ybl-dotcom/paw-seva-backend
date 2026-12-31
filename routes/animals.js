@@ -14,7 +14,7 @@ const wrap = (fn) => async (req, res) => {
   catch (err) { res.status(err.name === 'CastError' || err.name === 'ValidationError' ? 400 : 500).json({ success: false, message: err.message }); }
 };
 const bad = (res, message, status = 400) => res.status(status).json({ success: false, message });
-const member = (req, res, next) => (req.dbUser.role === 'admin' || req.dbUser.verifyStatus === 'approved') ? next() : bad(res, 'Sirf verified members ke liye.', 403);
+const member = (req, res, next) => (req.dbUser.role === 'admin' || req.dbUser.verifyStatus === 'approved') ? next() : bad(res, 'Only for verified members.', 403);
 const view = (a) => ({ _id: a._id, name: a.name, species: a.species, city: a.city, area: a.area, description: a.description,
   photo: a.photo, vaccinated: a.vaccinated, adoption: a.adoption, lastFed: a.lastFed, approved: a.approved });
 
@@ -34,7 +34,7 @@ router.use(protect, activeUser);
 
 router.post('/', member, wrap(async (req, res) => {
   const { name, species, city, area, description, vaccinated, adoption } = req.body;
-  if (!CITIES.includes(city)) return bad(res, 'List se shehar chunein.');
+  if (!CITIES.includes(city)) return bad(res, 'Choose a city from the list.');
   const isAdmin = req.dbUser.role === 'admin';
   const animal = await Animal.create({ name, species, city, area, description, photo: media(req.body.photo),
     vaccinated: !!vaccinated, adoption: !!adoption, approved: isAdmin, createdBy: req.dbUser._id });
@@ -44,13 +44,13 @@ router.post('/', member, wrap(async (req, res) => {
 
 router.post('/:id/fed', member, wrap(async (req, res) => {
   const a = await Animal.findOneAndUpdate({ _id: req.params.id, approved: true }, { lastFed: new Date() }, { new: true });
-  return a ? res.json({ success: true, animal: view(a) }) : bad(res, 'Nahi mila.', 404);
+  return a ? res.json({ success: true, animal: view(a) }) : bad(res, 'Not found.', 404);
 }));
 
 router.post('/:id/interested', wrap(async (req, res) => {
   const a = mongoose.isValidObjectId(req.params.id) && await Animal.findOneAndUpdate({ _id: req.params.id, approved: true, adoption: true },
     { $addToSet: { interested: req.dbUser._id } });
-  if (!a) return bad(res, 'Nahi mila.', 404);
+  if (!a) return bad(res, 'Not found.', 404);
   await Log.create({ action: `Adoption interest (${a.name})`, actor: req.dbUser.name, admin: true });
   res.json({ success: true });
 }));
@@ -59,7 +59,7 @@ router.patch('/:id', adminOnly, wrap(async (req, res) => {
   const change = {};
   for (const k of ['approved', 'vaccinated', 'adoption']) if (typeof req.body[k] === 'boolean') change[k] = req.body[k];
   const a = await Animal.findByIdAndUpdate(req.params.id, change, { new: true });
-  return a ? res.json({ success: true }) : bad(res, 'Nahi mila.', 404);
+  return a ? res.json({ success: true }) : bad(res, 'Not found.', 404);
 }));
 router.delete('/:id', adminOnly, wrap(async (req, res) => { await Animal.findByIdAndDelete(req.params.id); res.json({ success: true }); }));
 

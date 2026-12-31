@@ -7,7 +7,7 @@ const { protect }   = require('../middleware/auth');
 const { adminOnly } = require('../middleware/adminOnly');
 
 const fail = (res, err) => res.status(err.code === 11000 || err.name === 'ValidationError' || err.name === 'CastError' ? 400 : 500)
-  .json({ success: false, message: err.code === 11000 ? 'Is naam ka campaign pehle se hai.' : err.message });
+  .json({ success: false, message: err.code === 11000 ? 'A campaign with this name already exists.' : err.message });
 
 router.get('/', async (req, res) => {
   try {
@@ -31,7 +31,7 @@ router.patch('/:id', protect, adminOnly, async (req, res) => {
   try {
     const status = req.body.status === 'completed' ? 'completed' : 'active';
     const campaign = await Campaign.findByIdAndUpdate(req.params.id, { status }, { new: true });
-    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign nahi mila.' });
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found.' });
     res.json({ success: true, campaign });
   } catch (err) { fail(res, err); }
 });

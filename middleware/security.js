@@ -9,7 +9,7 @@ const limiter = (limit, message, extra) => rateLimit({
 module.exports = {
   headers: helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }),
   // sab requests (website aur admin khud bhi refresh karte hain, isliye limit badi hai)
-  general: limiter(2000, 'Bahut zyada requests. Thodi der baad try karein.'),
+  general: limiter(2000, 'Too many requests. Please try again later.'),
   // login, signup, OTP: 15 minute mein 30 koshish
-  auth: limiter(30, 'Bahut zyada koshish. 15 minute baad try karein.', { skip: (req) => req.method !== 'POST' }),
+  auth: limiter(30, 'Too many attempts. Please try again in 15 minutes.', { skip: (req) => req.method !== 'POST' }),
 };

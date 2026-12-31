@@ -22,7 +22,7 @@ const MAX_VIDEO_SEC   = 35;   // client 30 sec rokta hai, server thoda margin de
 const FOLDER          = 'pawseva/uploads';
 const ALLOWED_FORMATS = 'jpg,jpeg,png,webp,mp4,mov,webm';
 
-const NOT_CONFIGURED = { success: false, message: 'Media upload abhi configure nahi hai (Cloudinary).' };
+const NOT_CONFIGURED = { success: false, message: 'Media upload is not set up yet (Cloudinary).' };
 
 // Client ko sirf zaroori fields bhejte hain
 const publicStory = (s) => ({
@@ -94,7 +94,7 @@ router.post('/', protect, activeUser, async (req, res) => {
     const { mediaUrl, publicId, mediaType, duration, caption, location, userName } = req.body;
 
     if (!['image', 'video'].includes(mediaType)) {
-      return res.status(400).json({ success: false, message: 'mediaType galat hai.' });
+      return res.status(400).json({ success: false, message: 'The media type is not valid.' });
     }
     // URL hamare hi Cloudinary account ka hona chahiye (koi bahar ki link nahi)
     const prefix = `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/${mediaType}/upload/`;
@@ -106,7 +106,7 @@ router.post('/', protect, activeUser, async (req, res) => {
     }
     const dur = Number(duration) || 0;
     if (mediaType === 'video' && dur > MAX_VIDEO_SEC) {
-      return res.status(400).json({ success: false, message: `Video ${MAX_VIDEO_SEC} sec se chhota hona chahiye.` });
+      return res.status(400).json({ success: false, message: `Video ${MAX_VIDEO_SEC} sec or shorter.` });
     }
 
     const user = req.dbUser;
@@ -131,7 +131,7 @@ router.patch('/:id/approve', protect, adminOnly, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
     const story = await Story.findByIdAndUpdate(req.params.id, { status: 'approved' }, { new: true });
-    if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    if (!story) return res.status(404).json({ success: false, message: 'Story not found.' });
     await require('../utils/points').award(story.userId, 'post', story.mediaUrl); // CHANGE
     // CHANGE: usi photo ki wall post bhi approve
     await Activity.updateMany({ image: story.mediaUrl }, { isApproved: true });
@@ -146,7 +146,7 @@ router.patch('/:id/pin', protect, adminOnly, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
     const story = await Story.findById(req.params.id);
-    if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    if (!story) return res.status(404).json({ success: false, message: 'Story not found.' });
     story.pinned = !story.pinned;
     await story.save();
     res.json({ success: true, pinned: story.pinned });
@@ -160,10 +160,10 @@ router.delete('/:id', protect, activeUser, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
     const story = await Story.findById(req.params.id);
-    if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    if (!story) return res.status(404).json({ success: false, message: 'Story not found.' });
 
     const isAdmin = req.dbUser.role === 'admin';
-    if (!isAdmin) return res.status(403).json({ success: false, message: 'Sirf admin delete kar sakta hai.' });
+    if (!isAdmin) return res.status(403).json({ success: false, message: 'Only the admin can delete.' });
     if (story.status === 'pending') res.locals.rejectedUser = String(story.userId);
 
     await story.deleteOne();
@@ -195,7 +195,7 @@ router.post('/:id/like', protect, activeUser, async (req, res) => {
     let doc = await Story.findOneAndUpdate({ ...base, likedBy: { $ne: uid } }, { $push: { likedBy: uid }, $inc: { likes: 1 } }, { new: true });
     const liked = !!doc;
     if (!doc) doc = await Story.findOneAndUpdate({ ...base, likedBy: uid }, { $pull: { likedBy: uid }, $inc: { likes: -1 } }, { new: true });
-    if (!doc) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    if (!doc) return res.status(404).json({ success: false, message: 'Story not found.' });
     res.json({ success: true, likes: Math.max(0, doc.likes), liked });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
@@ -205,7 +205,7 @@ router.post('/:id/share', protect, activeUser, (req, res) => res.json({ success:
 router.get('/item/:id', async (req, res) => {
   try {
     const story = mongoose.isValidObjectId(req.params.id) && await Story.findOne({ _id: req.params.id, status: 'approved' });
-    if (!story) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    if (!story) return res.status(404).json({ success: false, message: 'Story not found.' });
     res.json({ success: true, story: publicStory(story) });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });

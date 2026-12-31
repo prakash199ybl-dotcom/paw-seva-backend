@@ -56,12 +56,12 @@ async function sendSmsMsg91(phone, otp) {
     data = await res.json().catch(() => ({}));
   } catch (e) {
     console.error('MSG91 request failed:', e.message);
-    throw fail('SMS bhejne mein dikkat aayi. Thodi der baad try karein.');
+    throw fail('There was a problem sending the SMS. Try again later.');
   }
   if (!res.ok || data.type === 'error') {
     // Authkey URL mein hai isliye URL log nahi karte, sirf jawab
     console.error('MSG91 error:', res.status, JSON.stringify(data));
-    throw fail('SMS bhejne mein dikkat aayi. Thodi der baad try karein.');
+    throw fail('There was a problem sending the SMS. Try again later.');
   }
 }
 
@@ -95,11 +95,11 @@ async function sendWhatsapp(phone, otp) {
     data = await res.json().catch(() => ({}));
   } catch (e) {
     console.error('WhatsApp request failed:', e.message);
-    throw fail('WhatsApp par OTP bhejne mein dikkat aayi. Thodi der baad try karein.');
+    throw fail('There was a problem sending the WhatsApp OTP. Try again later.');
   }
   if (!res.ok || data.error) {
     console.error('WhatsApp error:', res.status, JSON.stringify(data.error || data));
-    throw fail('WhatsApp par OTP bhejne mein dikkat aayi. Thodi der baad try karein.');
+    throw fail('There was a problem sending the WhatsApp OTP. Try again later.');
   }
 }
 
@@ -110,7 +110,7 @@ async function deliverOtp(phone, otp, channel = 'sms') {
   if (mode === 'sms')      { await sendSmsMsg91(phone, otp);  return {}; }
   if (mode === 'whatsapp') { await sendWhatsapp(phone, otp);  return {}; }
   if (mode === 'screen')   { return { dev_otp: otp }; }
-  throw fail(channel === 'whatsapp' ? 'WhatsApp OTP abhi available nahi hai.' : 'SMS service abhi configure nahi hai.', 503);
+  throw fail(channel === 'whatsapp' ? 'WhatsApp OTP is not available right now.' : 'The SMS service is not set up yet.', 503);
 }
 
 module.exports = { deliverOtp, pickMode, smsConfigured, whatsappConfigured, anyProviderConfigured, showOtpOnScreen };

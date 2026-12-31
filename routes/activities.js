@@ -43,7 +43,7 @@ router.get('/stats', async (req, res) => {
       volunteers, ngos, posts, cities: cities.size,
     } });
   } catch (err) {
-    res.status(500).json({ success: false, message: 'Stats load nahi hue.' });
+    res.status(500).json({ success: false, message: 'Could not load the numbers.' });
   }
 });
 
@@ -52,18 +52,18 @@ router.get('/stats/:key', async (req, res) => {
   try {
     const cityOf = { $trim: { input: { $arrayElemAt: [{ $split: [{ $ifNull: ['$city', ''] }, ','] }, 0] } } };
     const byCity = async (match) => (await User.aggregate([{ $match: match }, { $group: { _id: cityOf, n: { $sum: 1 } } }, { $sort: { n: -1 } }]))
-      .map(x => `${x._id || 'City nahi di'}: ${x.n}`);
+      .map(x => `${x._id || 'City not given'}: ${x.n}`);
     let lines;
     if (req.params.key === 'animals') {
       const [logs, resolved] = await Promise.all([FeedingLog.find().sort({ createdAt: -1 }).limit(15).lean(), Rescue.countDocuments({ status: 'resolved' })]);
-      lines = [`Rescue se madad: ${resolved}`, ...logs.map(l => `${new Date(l.createdAt).toLocaleDateString('en-IN')}: ${l.animalCount} ${l.animalType} ko khana`)];
+      lines = [`Helped by rescue: ${resolved}`, ...logs.map(l => `${new Date(l.createdAt).toLocaleDateString('en-IN')}: ${l.animalCount} ${l.animalType} fed`)];
     } else if (req.params.key === 'volunteers') lines = await byCity({ isActive: true, role: 'Volunteer' });
     else if (req.params.key === 'ngos') lines = (await User.find({ isActive: true, role: 'NGO' }).select('name city').lean()).map(n => `${n.name}${n.city ? ' · ' + n.city : ''}`);
     else if (req.params.key === 'posts') lines = (await Activity.find({ isApproved: true }).sort({ createdAt: -1 }).limit(10).lean()).map(p => p.caption);
     else if (req.params.key === 'cities') {
       const all = [...await User.distinct('city', { isActive: true }), ...await Activity.distinct('location', { isApproved: true })];
       lines = [...new Map(all.map(c => String(c || '').split(',')[0].trim()).filter(c => /\p{L}/u.test(c)).map(c => [c.toLowerCase(), c])).values()].sort();
-    } else return res.status(404).json({ success: false, message: 'Nahi mila.' });
+    } else return res.status(404).json({ success: false, message: 'Not found.' });
     res.json({ success: true, lines });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
@@ -105,7 +105,7 @@ router.patch('/:id/approve', protect, adminOnly, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id.' });
     const activity = await Activity.findByIdAndUpdate(req.params.id, { isApproved: true }, { new: true });
-    if (!activity) return res.status(404).json({ success: false, message: 'Post nahi mili.' });
+    if (!activity) return res.status(404).json({ success: false, message: 'Post not found.' });
     await require('../utils/points').award(activity.userId, 'post', activity.image || activity._id); // CHANGE
     if (activity.image) await Story.updateMany({ mediaUrl: activity.image, status: 'pending' }, { status: 'approved' });
     res.json({ success: true, activity });
@@ -119,7 +119,7 @@ router.post('/', protect, activeUser, async (req, res) => {
   try {
     const { name, type, caption, location, image, mediaType } = req.body;
     if (!name || !caption || !location) {
-      return res.status(400).json({ success: false, message: 'Name, caption aur location zaroori hain.' });
+      return res.status(400).json({ success: false, message: 'Name, caption and location are required.' });
     }
     // image sirf Cloudinary URL ya (purana) base64 image ho sakti hai
     if (image && !(String(image).startsWith('https://res.cloudinary.com/') || String(image).startsWith('data:image'))) {
@@ -150,7 +150,7 @@ router.post('/:id/like', protect, activeUser, async (req, res) => {
     let doc = await Activity.findOneAndUpdate({ ...base, likedBy: { $ne: uid } }, { $push: { likedBy: uid }, $inc: { likes: 1 } }, { new: true });
     const liked = !!doc;
     if (!doc) doc = await Activity.findOneAndUpdate({ ...base, likedBy: uid }, { $pull: { likedBy: uid }, $inc: { likes: -1 } }, { new: true });
-    if (!doc) return res.status(404).json({ success: false, message: 'Post nahi mili.' });
+    if (!doc) return res.status(404).json({ success: false, message: 'Post not found.' });
     res.json({ success: true, likes: Math.max(0, doc.likes), liked });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
@@ -161,7 +161,7 @@ router.post('/:id/share', protect, activeUser, (req, res) => res.json({ success:
 router.get('/item/:id', async (req, res) => {
   try {
     const activity = mongoose.isValidObjectId(req.params.id) && await Activity.findOne({ _id: req.params.id, isApproved: true }).lean();
-    if (!activity) return res.status(404).json({ success: false, message: 'Post nahi mili.' });
+    if (!activity) return res.status(404).json({ success: false, message: 'Post not found.' });
     res.json({ success: true, activity });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
@@ -173,10 +173,10 @@ router.delete('/:id', protect, activeUser, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid id.' });
     }
     const activity = await Activity.findById(req.params.id);
-    if (!activity) return res.status(404).json({ success: false, message: 'Story nahi mili.' });
+    if (!activity) return res.status(404).json({ success: false, message: 'Story not found.' });
 
     const isAdmin = req.dbUser.role === 'admin';
-    if (!isAdmin) return res.status(403).json({ success: false, message: 'Sirf admin delete kar sakta hai.' });
+    if (!isAdmin) return res.status(403).json({ success: false, message: 'Only the admin can delete.' });
     if (activity.isApproved === false) res.locals.rejectedUser = activity.userId;
     await activity.deleteOne();
     // CHANGE: admin reject kare to usi photo ki pending story bhi hatao

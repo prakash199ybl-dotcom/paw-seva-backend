@@ -10,7 +10,7 @@ function setup() {
   try {
     webpush.setVapidDetails('mailto:' + (process.env.ADMIN_EMAIL || 'pawseva01@gmail.com'), publicKey(), process.env.VAPID_PRIVATE_KEY);
     ready = true;
-  } catch (err) { console.error('VAPID keys galat hain:', err.message); }
+  } catch (err) { console.error('VAPID keys are wrong:', err.message); }
   return ready;
 }
 

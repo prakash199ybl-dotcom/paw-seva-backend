@@ -10,10 +10,10 @@ module.exports = async function activeUser(req, res, next) {
     const id = req.user && (req.user.id || req.user._id);
     const user = id ? await User.findById(id) : null;
     if (!user) {
-      return res.status(401).json({ success: false, message: 'User nahi mila. Dobara login karein.' });
+      return res.status(401).json({ success: false, message: 'User not found. Please log in again.' });
     }
     if (user.isActive === false) {
-      return res.status(403).json({ success: false, message: 'Aapka account disable hai.' });
+      return res.status(403).json({ success: false, message: 'Your account is disabled.' });
     }
     req.dbUser = user;
     next();

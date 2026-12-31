@@ -33,13 +33,13 @@ router.get('/', async (req, res) => {
 router.put('/photo', async (req, res) => {
   try {
     const photo = media(req.body.photo);
-    if (!photo) return res.status(400).json({ success: false, message: 'Photo link galat hai.' });
+    if (!photo) return res.status(400).json({ success: false, message: 'The photo link is not valid.' });
     await User.updateOne({ _id: req.dbUser._id }, { photo });
     res.json({ success: true, photo });
   } catch (err) { res.status(500).json({ success: false, message: err.message }); }
 });
 
-// Is mahine ke top helpers (naam ka pehla hissa hi)
+// Top helpers this month (naam ka pehla hissa hi)
 router.get('/leaderboard', async (req, res) => {
   try {
     const city = CITIES.includes(req.query.city) ? req.query.city : '';
